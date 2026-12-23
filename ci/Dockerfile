@@ -6,12 +6,13 @@ ENV CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup RATTLE_ROOT=/opt/rattle
 ENV PATH=/opt/cargo/bin:/usr/local/bin:$PATH
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git python3 zstd \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential ca-certificates curl git python3 zstd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl --fail --silent --show-error --location --retry 3 \
         https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init \
         --output /tmp/rustup-init \
+    && echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  /tmp/rustup-init' | sha256sum --check \
     && chmod +x /tmp/rustup-init \
     && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.96.0 \
     && rm /tmp/rustup-init

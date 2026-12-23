@@ -4,6 +4,8 @@
 
 use core::marker::PhantomData;
 
+use crate::bitmap_bytes;
+
 const ELEMENT_BYTES: usize = 8;
 const SIMD_ALIGNMENT: usize = 64;
 
@@ -76,11 +78,11 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
         let start = self.offset + index;
         let byte = start / 8;
         let shift = start % 8;
-        let [low] = std::slice::copy_chunk_at::<u8, 1>(bitmap, byte);
+        let [low] = core::slice::copy_chunk_at::<u8, 1>(bitmap, byte);
         if shift == 0 {
             low
         } else {
-            let [high] = std::slice::copy_chunk_at::<u8, 1>(bitmap, byte + 1);
+            let [high] = core::slice::copy_chunk_at::<u8, 1>(bitmap, byte + 1);
             (low >> shift) | (high << (8 - shift))
         }
     }
@@ -92,7 +94,7 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
     pub fn value(&self, index: usize) -> f64
         requires { index < self.now.len }
     {
-        let bytes = std::slice::copy_chunk_at::<u8, 8>(self.values, index * ELEMENT_BYTES);
+        let bytes = core::slice::copy_chunk_at::<u8, 8>(self.values, index * ELEMENT_BYTES);
         f64::from_le_bytes(bytes)
     }
 
@@ -112,12 +114,8 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
 fn bitmap_bit(bitmap: &[u8], index: usize) -> bool
     requires { index / 8 < length bitmap.now }
 {
-    let [byte] = std::slice::copy_chunk_at::<u8, 1>(bitmap, index / 8);
+    let [byte] = core::slice::copy_chunk_at::<u8, 1>(bitmap, index / 8);
     (byte >> (index % 8)) & 1 != 0
-}
-
-fn bitmap_bytes(end: usize) -> usize {
-    end / 8 + usize::from(end % 8 != 0)
 }
 
 /// Only existing checked borrows are used to read memory. Pointer equality
