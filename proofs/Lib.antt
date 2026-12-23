@@ -5,10 +5,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 mod end_to_end
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.arrow_rt.crate.needs use bitmap_bytes-returns-goal
+from Rattle.arrow_rt.crate.needs use bitmap_bytes-returns-goal, memory-arena-split-returns-goal
 from Rattle.arrow_rt.specs.Lemmas.simd_bounds use
   bitmap_byte_in_bounds, ceil8, ceil8_correct, ceil8_covers, ceil8_fits, chunk_lane_in_bounds,
   tail_row_in_bounds
+from native.List use length, length-take_of_le, take-append-drop, ◌++◌
+from std.Path use ap, ◌∙◌
 
 pub ruleset default_tactic =
   (auto, bitmap_byte_in_bounds, ceil8_correct, ceil8_covers, ceil8_fits,
@@ -17,3 +19,9 @@ pub ruleset default_tactic =
 pub bitmap_bytes-returns {𝓁} : bitmap_bytes-returns-goal {𝓁}
 unfolding ceil8
 bitmap_bytes-returns known = (omega, omega (ceil8_covers known.args.rows))
+
+pub memory-arena-split-returns {𝓁} : memory-arena-split-returns-goal {𝓁}
+memory-arena-split-returns known =
+  let parts = known.split_at_mut.ensures in
+  (ap length parts.front ∙ length-take_of_le known.args.mid known.args.backing.old parts.fits,
+   (λ i. parts.front i ++ parts.rest i) ∙ take-append-drop known.args.mid known.args.backing.old)

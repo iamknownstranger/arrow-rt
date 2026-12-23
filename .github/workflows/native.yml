@@ -19,8 +19,23 @@ jobs:
           persist-credentials: false
       - name: Build x86-64 toolchain image
         run: docker build --platform linux/amd64 --tag arrow-rt-native --file ci/Dockerfile .
+      - name: Restore Bazel action cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/arrow-rt-bazel
+          key: rattle-amd64-${{ hashFiles('ci/Dockerfile') }}-${{ github.sha }}
+          restore-keys: rattle-amd64-${{ hashFiles('ci/Dockerfile') }}-
       - name: Verify Rattle and run differential tests
-        run: >-
-          docker run --rm --platform linux/amd64
-          --mount "type=bind,src=$PWD,dst=/workspace,readonly"
-          arrow-rt-native scripts/test_native.sh
+        run: |
+          mkdir -p "$RUNNER_TEMP/arrow-rt-bazel"
+          docker run --rm --platform linux/amd64 \
+            --mount "type=bind,src=$PWD,dst=/workspace,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/arrow-rt-bazel,dst=/bazel-cache" \
+            --env BAZEL_DISK_CACHE_DIR=/bazel-cache \
+            arrow-rt-native scripts/test_native.sh
+      - name: Save Bazel action cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/arrow-rt-bazel
+          key: rattle-amd64-${{ hashFiles('ci/Dockerfile') }}-${{ github.sha }}

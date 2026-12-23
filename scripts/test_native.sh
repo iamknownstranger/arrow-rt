@@ -15,7 +15,11 @@ cargo test --locked --manifest-path "$repo_root/rust-bridge/Cargo.toml"
 
 (
   cd "$RATTLE_ROOT/rattle"
-  bazel build --define checked=off --spawn_strategy=local //arrow_rt:arrow_rt
+  options=(--define checked=off --spawn_strategy=local)
+  if [[ -n ${BAZEL_DISK_CACHE_DIR:-} ]]; then
+    options+=("--disk_cache=$BAZEL_DISK_CACHE_DIR")
+  fi
+  bazel build "${options[@]}" //arrow_rt:arrow_rt
 )
 
 verdict="$RATTLE_ROOT/rattle/bazel-bin/arrow_rt/arrow_rt.verdict"

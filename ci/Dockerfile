@@ -26,9 +26,10 @@ RUN curl --fail --silent --show-error --location --retry 3 \
 
 RUN git init "$RATTLE_ROOT" \
     && git -C "$RATTLE_ROOT" fetch --depth=1 https://github.com/anthropics/rattle.git 3237c1496bb7566637d2bacf51c67d8c984d4e56 \
-    && git -C "$RATTLE_ROOT" checkout --detach FETCH_HEAD \
-    && mkdir "$RATTLE_ROOT/rattle/build" \
-    && curl --fail --silent --show-error --location --retry 3 \
+    && git -C "$RATTLE_ROOT" checkout --detach FETCH_HEAD
+
+RUN mkdir "$RATTLE_ROOT/rattle/build" \
+    && curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 15 --max-time 300 \
         https://github.com/CS21B043/rattle-bench/releases/download/rattle-3237c1496/rattle-3237c1496-x86_64-linux.tar.zst \
         --output /tmp/rattle.tar.zst \
     && echo '05c736b843a8db2713e532f3c047bb35ba4d3f7d05e24341dc5c36dc4b74af8d  /tmp/rattle.tar.zst' | sha256sum --check \
