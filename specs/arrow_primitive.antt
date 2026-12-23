@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+
+from ArrowRt.lemmas.simd_bounds use ceil8
+from Prim.Native.Nat use ℕ, zero, suc, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- Null addresses are represented by zero. Indices and lengths are normalized
+-- naturals after checking the signed descriptor fields.
+pub record Buffers : Type 0 where
+  pub validity : ℕ
+  pub data_address : ℕ
+
+pub data NullCount : Type 0 where
+  Unknown : NullCount
+  Known : ℕ → NullCount
+
+pub record ArrowArray : Type 0 where
+  pub length : ℕ
+  pub null_count : NullCount
+  pub offset : ℕ
+  pub n_buffers : ℕ
+  pub buffers : Buffers
+  pub data_len_bytes : ℕ
+  pub validity_len_bytes : ℕ
+
+pub data Alignment : Type 0 where
+  Aligned64 Unaligned : Alignment
+
+abbrev pub effective_data_address : ArrowArray → ℕ → ℕ
+effective_data_address a element_size =
+  a.buffers.data_address + a.offset * element_size
+
+abbrev pub alignment_holds : Alignment → ℕ → Type 0
+alignment_holds Aligned64 address = address % 64 ≡ 0
+alignment_holds Unaligned address = 0 < address % 64
+
+pow2 : ℕ → ℕ
+pow2 zero = 1
+pow2 (suc n) = 2 * pow2 n
+
+is_one : ℕ → Bool
+is_one zero = false
+is_one (suc _) = true
+
+-- This is (bitmap[physical_row / 8] >> (physical_row % 8)) & 1.
+pub bitmap_valid : (ℕ → ℕ) → ℕ → Bool
+unfolding pow2 is_one
+bitmap_valid bitmap physical_row =
+  is_one ((bitmap (physical_row / 8) / pow2 (physical_row % 8)) % 2)
+
+abbrev pub bitmap_or_all_valid :
+  (address bytes physical_end : ℕ) → NullCount → Type 0
+bitmap_or_all_valid zero _ _ count = count ≡ Known 0
+bitmap_or_all_valid (suc _) bytes physical_end _ = ceil8 physical_end ≤ bytes
+
+is_valid_at : ℕ → (ℕ → ℕ) → ℕ → Bool
+is_valid_at zero _ _ = true
+is_valid_at (suc _) bitmap physical_row = bitmap_valid bitmap physical_row
+
+count_nulls : (ℕ → Bool) → ℕ → ℕ
+count_nulls _ zero = 0
+count_nulls valid (suc n) =
+  elim (valid n) [ false ↦ suc (count_nulls valid n) | true ↦ count_nulls valid n ]
+
+abbrev pub null_count_holds : NullCount → ℕ → Type 0
+null_count_holds Unknown _ = Unit {0}
+null_count_holds (Known known) actual = known ≡ actual
+
+pub record ValidPrimitiveArray (element_size : ℕ) : Type 0 where
+  pub descriptor : ArrowArray
+  element_size_positive : 0 < element_size
+  length_fits_i64 : descriptor.length ≤ 9223372036854775807
+  offset_fits_i64 : descriptor.offset ≤ 9223372036854775807
+  primitive_buffers : descriptor.n_buffers ≡ 2
+  pub data_extent : (descriptor.offset + descriptor.length) * element_size ≤ descriptor.data_len_bytes
+  data_extent_fits_usize : descriptor.data_len_bytes ≤ 18446744073709551615
+  validity_extent_fits_usize : descriptor.validity_len_bytes ≤ 18446744073709551615
+  pub bitmap_extent : bitmap_or_all_valid descriptor.buffers.validity descriptor.validity_len_bytes
+    (descriptor.offset + descriptor.length) descriptor.null_count
+  bitmap : ℕ → ℕ
+  bitmap_byte_range : (byte : ℕ) → byte < descriptor.validity_len_bytes → bitmap byte ≤ 255
+  null_count_agrees : null_count_holds descriptor.null_count
+    (count_nulls
+      (λ row. is_valid_at descriptor.buffers.validity bitmap (descriptor.offset + row))
+      descriptor.length)
+  pub alignment : Alignment
+  pub data_alignment : alignment_holds alignment (effective_data_address descriptor element_size)
+
+pub is_valid :
+  {element_size : ℕ} (a : ValidPrimitiveArray element_size) →
+  (row : ℕ) → row < a.descriptor.length → Bool
+unfolding is_valid_at
+is_valid a row _ = is_valid_at a.descriptor.buffers.validity a.bitmap (a.descriptor.offset + row)
+
+abbrev pub disjoint :
+  (first_addr first_len second_addr second_len : ℕ) → Type 0
+disjoint first_addr first_len second_addr second_len =
+  (first_len ≡ 0) ⊎ (second_len ≡ 0) ⊎
+  ((first_addr + first_len ≤ second_addr) ⊎ (second_addr + second_len ≤ first_addr))
+
+pub record DisjointOutput {element_size : ℕ} (a : ValidPrimitiveArray element_size) : Type 0 where
+  pub address : ℕ
+  pub len_bytes : ℕ
+  pub data_disjoint : disjoint address len_bytes a.descriptor.buffers.data_address a.descriptor.data_len_bytes
+  pub validity_disjoint : disjoint address len_bytes
+    a.descriptor.buffers.validity a.descriptor.validity_len_bytes

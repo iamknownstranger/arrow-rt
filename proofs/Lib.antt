@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod end_to_end
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.arrow_rt.specs.Lemmas.simd_bounds use
+  bitmap_byte_in_bounds, ceil8_correct, ceil8_covers, ceil8_fits, chunk_lane_in_bounds,
+  tail_row_in_bounds
+
+pub ruleset default_tactic =
+  (auto, bitmap_byte_in_bounds, ceil8_correct, ceil8_covers, ceil8_fits,
+   chunk_lane_in_bounds, tail_row_in_bounds)

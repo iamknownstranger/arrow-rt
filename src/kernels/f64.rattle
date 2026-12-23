@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+use core::simd::prelude::{Mask, Select, Simd, SimdPartialOrd};
+use core::slice::chunk_at_mut;
+
+use crate::airlock::validate::{Alignment, ValidPrimitiveArray};
+
+/// IEEE addition in logical row order, starting at positive zero.
+pub fn sum_f64_masked(arr: ValidPrimitiveArray<'_, f64>) -> f64 {
+    let len = arr.len();
+    let mut row = 0;
+    let mut sum = 0.0;
+
+    if arr.alignment() == Alignment::Aligned64 {
+        while len - row >= 8 {
+            let values = Simd::<f64, 8>::from_array(arr.value_block::<8>(row));
+            let valid = Mask::<i64, 8>::from_bitmask(u64::from(arr.validity_mask8(row)));
+            // Under round-to-nearest, adding -0 preserves either sign of zero.
+            // Null lanes are replaced before they reach floating-point addition.
+            let values = valid.select(values, Simd::splat(-0.0)).to_array();
+            for value in values {
+                sum += value;
+            }
+            row += 8;
+        }
+    }
+
+    while row < len {
+        if arr.is_valid(row) {
+            sum += arr.value(row);
+        }
+        row += 1;
+    }
+    sum
+}
+
+/// Writes the packed selection in logical row order and returns its popcount.
+/// The mutable borrow is disjoint from both borrowed input buffers.
+pub fn filter_gt_f64(
+    arr: ValidPrimitiveArray<'_, f64>,
+    threshold: f64,
+    out_bitmap: &mut [u8],
+) -> usize
+    requires { arr.len ≤ length out_bitmap.old * 8 }
+    ensures count { result ≤ arr.len }
+    ensures same_length { length out_bitmap.new ≡ length out_bitmap.old }
+{
+    let len = arr.len();
+    let mut row = 0;
+    let mut matched = 0;
+
+    if arr.alignment() == Alignment::Aligned64 {
+        let threshold = Simd::<f64, 8>::splat(threshold);
+        while len - row >= 8 {
+            let values = Simd::<f64, 8>::from_array(arr.value_block::<8>(row));
+            let selection = values.simd_gt(threshold).to_bitmask() as u8;
+            let mask = selection & arr.validity_mask8(row);
+            let [out] = chunk_at_mut::<u8, 1>(out_bitmap, row / 8);
+            *out = mask;
+            matched += mask.count_ones() as usize;
+            row += 8;
+        }
+    }
+
+    while row < len {
+        let width = (len - row).min(8);
+        let mut mask = 0u8;
+        let mut lane = 0;
+        while lane < width {
+            let index = row + lane;
+            if arr.is_valid(index) && arr.value(index) > threshold {
+                mask |= 1u8 << lane;
+            }
+            lane += 1;
+        }
+        let [out] = chunk_at_mut::<u8, 1>(out_bitmap, row / 8);
+        *out = mask;
+        matched += mask.count_ones() as usize;
+        row += width;
+    }
+    matched
+}

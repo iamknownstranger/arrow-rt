@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+
+from ArrowRt.lemmas.simd_bounds use bitmap_byte_in_bounds, ceil8, chunk_lane_in_bounds
+from ArrowRt.specs.arrow_primitive use
+  Aligned64, DisjointOutput, ValidPrimitiveArray, alignment_holds, bitmap_or_all_valid,
+  effective_data_address
+from Prim.Native.Nat use ℕ, suc, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from std.Path use subst, ◌≡◌
+
+-- Accepted data extends through the last byte of each lane of a full chunk.
+pub validated_chunk_lane_data :
+  (a : ValidPrimitiveArray 8) (cursor lanes lane : ℕ) →
+  cursor + lanes ≤ a.descriptor.length → lane < lanes →
+  (a.descriptor.offset + cursor + lane + 1) * 8 ≤ a.descriptor.data_len_bytes
+validated_chunk_lane_data a cursor lanes lane full inside =
+  omega (chunk_lane_in_bounds a.descriptor.length cursor lanes lane full inside, a.data_extent)
+
+-- The same bound applies to scalar processing and the final partial chunk.
+pub validated_scalar_row_data :
+  (a : ValidPrimitiveArray 8) (row : ℕ) →
+  row < a.descriptor.length →
+  (a.descriptor.offset + row + 1) * 8 ≤ a.descriptor.data_len_bytes
+validated_scalar_row_data a row inside = omega (a.data_extent)
+
+-- The validity read uses the physical row, including the array offset.
+pub validated_input_bitmap_byte :
+  (a : ValidPrimitiveArray 8) (row address : ℕ) →
+  row < a.descriptor.length →
+  a.descriptor.buffers.validity ≡ suc address →
+  (a.descriptor.offset + row) / 8 < a.descriptor.validity_len_bytes
+validated_input_bitmap_byte a row address inside present =
+  let extent = subst
+        (λ valid. bitmap_or_all_valid valid a.descriptor.validity_len_bytes
+          (a.descriptor.offset + a.descriptor.length) a.descriptor.null_count)
+        present a.bitmap_extent in
+  omega (bitmap_byte_in_bounds (a.descriptor.offset + row)
+           (a.descriptor.offset + a.descriptor.length) (omega inside), extent)
+
+-- Every complete block begins 64 bytes after the previous one.
+pub aligned_block_address :
+  (a : ValidPrimitiveArray 8) (block : ℕ) → a.alignment ≡ Aligned64 →
+  (effective_data_address a.descriptor 8 + block * 64) % 64 ≡ 0
+aligned_block_address a block tag =
+  let base = subst
+        (λ alignment. alignment_holds alignment (effective_data_address a.descriptor 8))
+        tag a.data_alignment in
+  omega base
+
+-- The output mask is rebased to logical row zero.
+pub filter_output_bitmap_byte :
+  (a : ValidPrimitiveArray 8) (output : DisjointOutput a) (row : ℕ) →
+  row < a.descriptor.length →
+  ceil8 a.descriptor.length ≤ output.len_bytes → row / 8 < output.len_bytes
+filter_output_bitmap_byte a output row inside capacity =
+  omega (bitmap_byte_in_bounds row a.descriptor.length inside)

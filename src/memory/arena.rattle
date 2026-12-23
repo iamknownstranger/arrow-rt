@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+pub type MutSlice<'a, T> = &'a mut [T];
+
+const CACHE_LINE_BYTES: usize = 64;
+const HUGE_PAGE_BYTES: usize = 2 * 1024 * 1024;
+
+/// An exclusive view over backing allocated by the caller. A caller that
+/// requires Linux huge-page backing supplies a mapping from its page allocator.
+pub struct Arena<'a> {
+    remaining: MutSlice<'a, u8>,
+}
+
+impl<'a> Arena<'a> {
+    pub fn from_page_aligned(backing: MutSlice<'a, u8>) -> Result<Self, MutSlice<'a, u8>> {
+        if backing.is_empty()
+            || backing.as_ptr().addr() % HUGE_PAGE_BYTES != 0
+            || backing.len() % HUGE_PAGE_BYTES != 0
+        {
+            return Err(backing);
+        }
+        Ok(Self { remaining: backing })
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.remaining.len()
+    }
+
+    /// Reserve bytes and return the unused arena separately. The caller may
+    /// keep and reborrow both results. The padding belongs to neither result.
+    pub fn take(self, size: usize) -> Result<(MutSlice<'a, u8>, Self), Self> {
+        let Some(padded) = size.checked_add(CACHE_LINE_BYTES - 1) else {
+            return Err(self);
+        };
+        let padded = padded / CACHE_LINE_BYTES * CACHE_LINE_BYTES;
+        if padded > self.remaining.len() {
+            return Err(self);
+        }
+        let (allocation, remaining) = split(self.remaining, padded);
+        let (output, _) = split(allocation, size);
+        Ok((output, Self { remaining }))
+    }
+}
+
+// Exclusive slice ownership enforces disjointness of the two return values.
+fn split<'a>(backing: MutSlice<'a, u8>, mid: usize) -> (MutSlice<'a, u8>, MutSlice<'a, u8>)
+    requires { mid ≤ length backing.old }
+    ensures { (length result.0.old ≡ mid) × (result.0.old ++ result.1.old ≡ backing.old) }
+{
+    backing.split_at_mut(mid)
+}

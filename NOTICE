@@ -1,0 +1,7 @@
+arrow-rt
+Copyright 2026 the arrow-rt contributors
+
+Licensed under the Apache License, Version 2.0.
+
+Tests use Apache Arrow interoperability fixtures supplied separately by the
+Apache Software Foundation's arrow-testing repository.

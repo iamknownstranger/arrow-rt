@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+mod airlock {
+    pub mod validate;
+}
+mod kernels {
+    pub mod f64;
+}
+mod memory {
+    pub mod arena;
+}
+
+use std::io::{self, Read, Write};
+
+use airlock::validate::Float64Stream;
+use kernels::f64::{filter_gt_f64, sum_f64_masked};
+
+const MAX_STREAM_BYTES: usize = 128 * 1024 * 1024;
+
+fn bitmap_bytes(rows: usize) -> usize
+    ensures { (result ≡ specs.ceil8 rows) × (rows ≤ result * 8) }
+{
+    rows / 8 + (rows % 8 + 7) / 8
+}
+
+fn run(threshold: f64) -> Result<(), ()> {
+    let mut input = io::stdin().lock();
+    let mut bytes = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let count = input.read(&mut buffer).map_err(|_| ())?;
+        if count == 0 {
+            break;
+        }
+        if count > MAX_STREAM_BYTES - bytes.len() {
+            return Err(());
+        }
+        bytes.extend_from_slice(&buffer[..count]);
+    }
+
+    let mut stream = Float64Stream::new(&bytes).map_err(|_| ())?;
+    let mut output = io::stdout().lock();
+    while let Some(array) = stream.next_array().map_err(|_| ())? {
+        let mut bitmap = vec![0u8; bitmap_bytes(array.len())];
+        let sum = sum_f64_masked(array);
+        let count = filter_gt_f64(array, threshold, &mut bitmap);
+        output.write_all(&sum.to_bits().to_le_bytes()).map_err(|_| ())?;
+        output.write_all(&(count as u64).to_le_bytes()).map_err(|_| ())?;
+        output.write_all(&(bitmap.len() as u64).to_le_bytes()).map_err(|_| ())?;
+        output.write_all(&bitmap).map_err(|_| ())?;
+    }
+    output.flush().map_err(|_| ())
+}
+
+fn main() -> u8 {
+    let Some(bits) = std::env::args().nth(1).and_then(|arg| arg.parse::<u64>().ok()) else {
+        return 2;
+    };
+    if run(f64::from_bits(bits)).is_ok() { 0 } else { 1 }
+}

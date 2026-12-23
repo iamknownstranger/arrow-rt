@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+
+-- The rounded quotient computes without adding seven to an arbitrary end.
+unfoldable pub ceil8 : ℕ → ℕ
+ceil8 end = end / 8 + (end % 8 + 7) / 8
+
+pub ceil8_correct : (end : ℕ) → ceil8 end ≡ (end + 7) / 8
+unfolding ceil8
+ceil8_correct end = omega
+
+pub ceil8_covers : (end : ℕ) → end ≤ ceil8 end * 8
+unfolding ceil8
+ceil8_covers end = omega
+
+pub ceil8_fits : (end : ℕ) → ceil8 end ≤ end
+unfolding ceil8
+ceil8_fits end = omega
+
+pub bitmap_byte_in_bounds : (row end : ℕ) → row < end → row / 8 < ceil8 end
+unfolding ceil8
+bitmap_byte_in_bounds row end inside = omega
+
+pub offset_end :
+  (offset length element_size data_len : ℕ) → 0 < element_size →
+  (offset + length) * element_size ≤ data_len →
+  offset + length ≤ data_len
+offset_end offset length zero data_len positive extent = absurd (omega positive)
+offset_end offset length (suc remaining) data_len positive extent = omega
+
+pub chunk_partition :
+  (length lanes : ℕ) → 0 < lanes →
+  (lanes * (length / lanes) + length % lanes ≡ length) × (length % lanes < lanes)
+chunk_partition length lanes positive = (omega, omega)
+
+pub chunk_lane_in_bounds :
+  (length cursor lanes lane : ℕ) → cursor + lanes ≤ length →
+  lane < lanes → cursor + lane < length
+chunk_lane_in_bounds length cursor lanes lane full inside = omega
+
+pub tail_row_in_bounds : (length cursor : ℕ) → cursor < length → cursor + 1 ≤ length
+tail_row_in_bounds length cursor inside = omega
+
+pub checked_offset_end :
+  (offset length element_size data_len max_usize : ℕ) →
+  0 < element_size → (offset + length) * element_size ≤ data_len → data_len ≤ max_usize →
+  (offset + length ≤ max_usize) × ((offset + length) * element_size ≤ max_usize)
+checked_offset_end offset length element_size data_len max_usize positive extent fits =
+  (omega (offset_end offset length element_size data_len positive extent), omega)
