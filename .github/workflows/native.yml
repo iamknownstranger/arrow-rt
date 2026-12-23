@@ -22,5 +22,5 @@ jobs:
       - name: Verify Rattle and run differential tests
         run: >-
           docker run --rm --platform linux/amd64
-          --mount "type=bind,src=$PWD,dst=/workspace"
+          --mount "type=bind,src=$PWD,dst=/workspace,readonly"
           arrow-rt-native scripts/test_native.sh

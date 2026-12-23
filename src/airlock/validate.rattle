@@ -3,6 +3,7 @@
 #![dialect(Rust)]
 
 use core::marker::PhantomData;
+use core::slice::copy_chunk_at;
 
 use crate::bitmap_bytes;
 
@@ -66,7 +67,11 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
     pub fn is_valid(&self, index: usize) -> bool
         requires { index < self.now.len }
     {
-        self.validity.map_or(true, |bitmap| bitmap_bit(bitmap, self.offset + index))
+        if let Some(bitmap) = self.validity {
+            bitmap_bit(bitmap, self.offset + index)
+        } else {
+            true
+        }
     }
 
     pub fn validity_mask8(&self, index: usize) -> u8
@@ -78,11 +83,11 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
         let start = self.offset + index;
         let byte = start / 8;
         let shift = start % 8;
-        let [low] = core::slice::copy_chunk_at::<u8, 1>(bitmap, byte);
+        let [low] = copy_chunk_at::<u8, 1>(bitmap, byte);
         if shift == 0 {
             low
         } else {
-            let [high] = core::slice::copy_chunk_at::<u8, 1>(bitmap, byte + 1);
+            let [high] = copy_chunk_at::<u8, 1>(bitmap, byte + 1);
             (low >> shift) | (high << (8 - shift))
         }
     }
@@ -94,27 +99,30 @@ impl<'a> ValidPrimitiveArray<'a, f64> {
     pub fn value(&self, index: usize) -> f64
         requires { index < self.now.len }
     {
-        let bytes = core::slice::copy_chunk_at::<u8, 8>(self.values, index * ELEMENT_BYTES);
+        let bytes = copy_chunk_at::<u8, 8>(self.values, index * ELEMENT_BYTES);
         f64::from_le_bytes(bytes)
     }
 
-    pub fn value_block<const N: usize>(&self, index: usize) -> [f64; N]
-        requires { index + N ≤ self.now.len }
+    pub fn value_block8(&self, index: usize) -> [f64; 8]
+        requires { index + 8 ≤ self.now.len }
     {
-        let mut block = [0.0; N];
-        let mut lane = 0;
-        while lane < N {
-            block[lane] = self.value(index + lane);
-            lane += 1;
-        }
-        block
+        [
+            self.value(index),
+            self.value(index + 1),
+            self.value(index + 2),
+            self.value(index + 3),
+            self.value(index + 4),
+            self.value(index + 5),
+            self.value(index + 6),
+            self.value(index + 7),
+        ]
     }
 }
 
 fn bitmap_bit(bitmap: &[u8], index: usize) -> bool
     requires { index / 8 < length bitmap.now }
 {
-    let [byte] = core::slice::copy_chunk_at::<u8, 1>(bitmap, index / 8);
+    let [byte] = copy_chunk_at::<u8, 1>(bitmap, index / 8);
     (byte >> (index % 8)) & 1 != 0
 }
 

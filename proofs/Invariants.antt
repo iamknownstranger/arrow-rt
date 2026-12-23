@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.arrow_rt.crate.given use
+  kernels-f64-filter_gt_f64-given, kernels-f64-sum_f64_masked-given
+
+abbrev pub kernels-f64-sum_f64_masked {𝓁} : kernels-f64-sum_f64_masked-given {𝓁, _}
+kernels-f64-sum_f64_masked = record {
+  sum_full = λ now. now.row ≤ now.len;
+  sum_tail = λ now. now.row ≤ now.len;
+}
+
+abbrev pub kernels-f64-filter_gt_f64 {𝓁} : kernels-f64-filter_gt_f64-given {𝓁, _}
+kernels-f64-filter_gt_f64 = record {
+  filter_full = λ now. (now.row ≤ now.len) × (now.matched ≤ now.row);
+  filter_tail = λ now. (now.row ≤ now.len) × (now.matched ≤ now.row);
+  filter_lanes = λ now.
+    (now.lane ≤ now.width) × (now.selected ≤ now.lane) × (now.row + now.width ≤ now.len);
+}

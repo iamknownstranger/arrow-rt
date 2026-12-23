@@ -3,7 +3,8 @@
 arrow-rt contains a descriptor validator, a reader for uncompressed Arrow IPC
 streams with one Float64 field, and masked Float64 kernels. The Rust bridge
 uses sealed Linux memfds to send streams over Unix datagrams or as child-process
-stdin. The Rattle sources currently expose a byte-slice airlock.
+stdin. The Rattle process reads the inherited memfd through stdin and passes
+the bytes to the airlock.
 
 ## Threat model
 
@@ -22,8 +23,24 @@ SIMD additionally needs the corresponding CPU and OS feature support.
 
 ## Requirements and checks
 
-The native target is little-endian x86-64 Linux. The Rust bridge uses Linux
-for memfd transport. Run the Rust checks with
+The native target is little-endian x86-64 Linux with AVX2. Local builds and
+[GitHub Actions](.github/workflows/native.yml) share the pinned
+[Ubuntu amd64 toolchain image](ci/Dockerfile) and [test script](scripts/test_native.sh).
+On Apple silicon, the container needs a Linux VM with x86-64 emulation.
+
+```sh
+docker build --platform linux/amd64 --tag arrow-rt-native --file ci/Dockerfile .
+docker run --rm --platform linux/amd64 \
+  --mount "type=bind,src=$PWD,dst=/workspace,readonly" \
+  arrow-rt-native scripts/test_native.sh
+```
+
+The script runs the bridge tests, builds the Rattle verdict without opt-in
+axioms or prechecked proof bundles, and uses the verdict for the native
+differential tests. The compiler is a checksum-pinned reproducible community
+build of the pinned upstream revision.
+
+Run the portable bridge checks with
 `cargo test --locked --manifest-path rust-bridge/Cargo.toml`. Run
 `scripts/fetch_arrow_testing.sh` before checking the pinned Apache Arrow IPC
 fixture. `ARROW_TESTING_DIR` overrides the default `.arrow-testing` directory.

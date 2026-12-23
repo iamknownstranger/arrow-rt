@@ -8,6 +8,9 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
   printf '%s\n' 'An x86-64 Linux userspace is required.' >&2
   exit 1
 fi
+"$repo_root/scripts/fetch_arrow_testing.sh"
+cargo test --locked --manifest-path "$repo_root/rust-bridge/Cargo.toml"
+
 "$repo_root/scripts/stage_native.sh"
 
 (
@@ -25,6 +28,5 @@ if [[ -s $verdict.axioms ]]; then
   exit 1
 fi
 
-"$repo_root/scripts/fetch_arrow_testing.sh"
 ARROW_RT_NATIVE="$verdict" cargo test --locked --features native-tests \
-  --manifest-path "$repo_root/rust-bridge/Cargo.toml"
+  --manifest-path "$repo_root/rust-bridge/Cargo.toml" --test float64 native::

@@ -4,6 +4,7 @@ FROM ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ENV CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup RATTLE_ROOT=/opt/rattle
 ENV PATH=/opt/cargo/bin:/usr/local/bin:$PATH
+ENV ARROW_TESTING_DIR=/tmp/arrow-testing CARGO_TARGET_DIR=/tmp/arrow-rt-target
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential ca-certificates curl git python3 zstd \
