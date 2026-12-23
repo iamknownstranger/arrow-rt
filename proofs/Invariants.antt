@@ -10,6 +10,7 @@ from Rattle.arrow_rt.crate.given use
 abbrev pub kernels-f64-sum_f64_masked {𝓁} : kernels-f64-sum_f64_masked-given {𝓁, _}
 kernels-f64-sum_f64_masked = record {
   sum_full = λ now. now.row ≤ now.len;
+  loop-value = λ _. Unit {0};
   sum_tail = λ now. now.row ≤ now.len;
 }
 
